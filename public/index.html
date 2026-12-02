@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>UM6P Campus</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div id="banner" class="banner" hidden></div>
+
+  <!-- Login -->
+  <main id="login-view" class="login" hidden>
+    <form id="login-form" class="card login-card">
+      <h1>UM6P Campus</h1>
+      <p class="muted">Sign in with your UM6P account.</p>
+      <label>Email <input name="email" type="email" autocomplete="username" required></label>
+      <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+      <button type="submit" class="primary">Sign in</button>
+      <p id="login-error" class="error" role="alert"></p>
+      <p class="tiny muted">Unofficial client. Your password is sent to the Campus API once and is never stored.</p>
+    </form>
+  </main>
+
+  <!-- App -->
+  <div id="app-view" hidden>
+    <header class="topbar">
+      <strong>UM6P Campus</strong>
+      <nav id="tabs">
+        <button data-tab="home" class="active">Home</button>
+        <button data-tab="book">Book</button>
+        <button data-tab="bookings">My bookings</button>
+        <button data-tab="news">News & events</button>
+        <button data-tab="campus">Campus</button>
+        <button data-tab="profile">Profile</button>
+      </nav>
+      <button id="logout" class="ghost">Sign out</button>
+    </header>
+
+    <main class="content">
+      <section data-panel="home">
+        <h2 id="hello">Hello</h2>
+        <div class="stats" id="stats"></div>
+        <h3>Today's bookings</h3>
+        <div id="home-today" class="list"></div>
+      </section>
+
+      <section data-panel="book" hidden>
+        <h2>Book a slot</h2>
+        <ol class="steps">
+          <li><label>Service <select id="sel-service"><option value="">Loading…</option></select></label></li>
+          <li><label>Activity <select id="sel-prestation" disabled><option value="">Choose a service first</option></select></label></li>
+          <li><label>Date <input id="sel-date" type="date" disabled></label></li>
+        </ol>
+        <div id="prestation-info" class="muted"></div>
+        <div id="slots" class="slots"></div>
+        <details id="policies-box" hidden><summary>Service rules & documents</summary><div id="policies" class="list"></div></details>
+      </section>
+
+      <section data-panel="bookings" hidden>
+        <h2>My bookings</h2>
+        <div class="seg" id="period">
+          <button data-period="today">Today</button>
+          <button data-period="upcoming" class="active">Upcoming</button>
+          <button data-period="past">Past</button>
+        </div>
+        <div id="bookings" class="list"></div>
+        <h3>History</h3>
+        <div class="seg" id="history-type">
+          <button data-type="checkin" class="active">Check-ins</button>
+          <button data-type="stand">Stands</button>
+        </div>
+        <div id="history" class="list"></div>
+      </section>
+
+      <section data-panel="news" hidden>
+        <h2>Events</h2>
+        <div id="events" class="grid"></div>
+        <h2>News</h2>
+        <div id="articles" class="grid"></div>
+      </section>
+
+      <section data-panel="campus" hidden>
+        <h2>Campuses</h2>
+        <div id="campuses" class="grid"></div>
+        <h2>Schools</h2>
+        <div id="schools" class="grid"></div>
+        <h2>Holidays</h2>
+        <div id="holidays" class="list"></div>
+      </section>
+
+      <section data-panel="profile" hidden>
+        <h2>Profile</h2>
+        <form id="profile-form" class="card narrow">
+          <label>Name <input name="name" maxlength="120"></label>
+          <label>Campus
+            <select name="campus_id">
+              <option value="1">Rabat</option>
+              <option value="2">Ben Guerir</option>
+              <option value="3">Casablanca</option>
+            </select>
+          </label>
+          <dl id="profile-readonly" class="kv"></dl>
+          <button type="submit" class="primary">Save</button>
+          <p id="profile-msg" class="muted" role="status"></p>
+        </form>
+      </section>
+    </main>
+  </div>
+
+  <div id="toast" class="toast" hidden></div>
+  <script src="/app.js"></script>
+</body>
+</html>

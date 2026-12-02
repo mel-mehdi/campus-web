@@ -1,0 +1,9 @@
+{
+  "name": "um6p-campus-web",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Unofficial web client for the UM6P Campus API",
+  "main": "server.js",
+  "engines": { "node": ">=18" },
+  "scripts": { "start": "node server.js" }
+}
