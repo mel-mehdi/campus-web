@@ -62,15 +62,6 @@ const loaders = {
     renderBookings($('#home-today'), 'today', false);
   },
 
-  async book() {
-    const sel = $('#sel-service');
-    try {
-      const services = await api('/api/services');
-      sel.innerHTML = `<option value="">Choose a service…</option>` +
-        services.map((s) => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('');
-    } catch (e) { sel.innerHTML = `<option value="">${esc(e.message)}</option>`; }
-  },
-
   bookings() {
     renderBookings($('#bookings'), $('#period .active').dataset.period, true);
     renderHistory();
@@ -154,78 +145,228 @@ async function renderHistory() {
 }
 
 // ---------- booking flow ----------
-$('#sel-service').addEventListener('change', async (e) => {
-  const id = e.target.value, pSel = $('#sel-prestation');
-  $('#slots').innerHTML = ''; $('#prestation-info').textContent = ''; $('#sel-date').disabled = true;
-  $('#policies-box').hidden = true;
-  if (!id) { pSel.disabled = true; return; }
-  pSel.disabled = true; pSel.innerHTML = '<option>Loading…</option>';
-  try {
-    state.prestations = await api(`/api/prestations?service_id=${id}`);
-    pSel.innerHTML = `<option value="">Choose an activity…</option>` +
-      state.prestations.map((p) => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
-    pSel.disabled = !state.prestations.length;
-    if (!state.prestations.length) pSel.innerHTML = '<option>No activities</option>';
-  } catch (err) { pSel.innerHTML = `<option>${esc(err.message)}</option>`; }
+// Step 1 service → step 2 activity → step 3 day + time. Cards show the API image when there is one,
+// otherwise a coloured tile with the initial (the <img> removes itself on error and reveals it).
+const book = { services: [], service: null, prestation: null, date: '', slot: null };
+const DAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const MONTH = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const RECENT_KEY = 'campus-recent';
 
-  api(`/api/policies?service_id=${id}`).then((docs) => {
+const picOf = (x) => x?.image || x?.logo || x?.icon || x?.photo || x?.picture || '';
+const hueOf = (s) => [...String(s || '')].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 17);
+const cover = (x, cls = 'cover') => `<div class="${cls}" style="--h:${hueOf(x?.name)}">
+  <span class="initial">${esc(String(x?.name || '?').trim().charAt(0).toUpperCase())}</span>${img(picOf(x))}</div>`;
+const openDays = (p) => (p?.availabledays || []).map((d) => Number(d) % 7);
+const isOpen = (p, iso) => { const d = openDays(p); return !d.length || d.includes(new Date(iso + 'T12:00:00').getDay()); };
+const addDays = (iso, n) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
+const hm = (t) => String(t || '').slice(0, 5);
+const nowHM = () => new Date().toTimeString().slice(0, 5);
+const prettyDate = (iso) => { const d = new Date(iso + 'T12:00:00'); return `${DAY[d.getDay()]} ${d.getDate()} ${MONTH[d.getMonth()]}`; };
+const facts = (p) => [
+  p.duration && `⏱ ${p.duration} min`,
+  p.capacity && `👥 ${p.capacity} places`,
+  p.max_week && `${p.max_week}/week max`,
+  p.cancel_time && `cancel ≥ ${p.cancel_time} min before`,
+].filter(Boolean);
+
+function goStep(step) {
+  if (step === 'activity' && !book.service) step = 'service';
+  if (step === 'time' && !book.prestation) step = book.service ? 'activity' : 'service';
+  const order = ['service', 'activity', 'time'];
+  $$('#stepper li').forEach((li) => {
+    const i = order.indexOf(li.dataset.step), cur = order.indexOf(step);
+    li.classList.toggle('done', i < cur); li.classList.toggle('current', i === cur);
+    li.querySelector('button').disabled = i > cur;
+  });
+  $$('[data-step-panel]').forEach((p) => (p.hidden = p.dataset.stepPanel !== step));
+  if (step === 'service') renderRecent();
+}
+$('#stepper').addEventListener('click', (e) => { const b = e.target.closest('[data-go]'); if (b) goStep(b.dataset.go); });
+
+loaders.book = async function () {
+  const el = $('#services');
+  goStep('service');
+  el.innerHTML = '<div class="skeleton"></div>'.repeat(4);
+  try {
+    book.services = await api('/api/services');
+    el.innerHTML = book.services.length ? book.services.map((s) => `<button class="tile" data-service="${esc(s.id)}">
+      ${cover(s)}<span class="tile-body"><strong>${esc(s.name)}</strong>
+      ${s.description ? `<span class="tiny muted clamp2">${esc(strip(s.description))}</span>` : ''}</span></button>`).join('')
+      : empty('No services available.');
+  } catch (e) { fail(el, e); }
+};
+
+$('#services').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-service]');
+  if (b) selectService(book.services.find((s) => String(s.id) === b.dataset.service));
+});
+
+async function selectService(service, thenPrestationId) {
+  if (!service) return;
+  book.service = service; book.prestation = null;
+  $('#service-hero').innerHTML = `${cover(service, 'hero-cover')}<div><div class="tiny muted">Service</div><h3>${esc(service.name)}</h3></div>`;
+  $('#policies-box').hidden = true;
+  const el = $('#prestations');
+  el.innerHTML = '<div class="skeleton"></div>'.repeat(3);
+  goStep('activity');
+  try {
+    state.prestations = await api(`/api/prestations?service_id=${service.id}`);
+    el.innerHTML = state.prestations.length ? state.prestations.map((p) => {
+      const days = openDays(p);
+      return `<button class="tile" data-prestation="${esc(p.id)}">${cover(p)}<span class="tile-body">
+        <strong>${esc(p.name)}</strong>
+        <span class="chips">${facts(p).slice(0, 2).map((f) => `<span class="chip">${esc(f)}</span>`).join('')}</span>
+        ${days.length ? `<span class="weekdays">${[1, 2, 3, 4, 5, 6, 0].map((d) => `<i class="${days.includes(d) ? 'on' : ''}">${DAY[d][0]}</i>`).join('')}</span>` : ''}
+      </span></button>`;
+    }).join('') : empty('No activities for this service.');
+    if (thenPrestationId) selectPrestation(state.prestations.find((p) => String(p.id) === String(thenPrestationId)));
+    else if (state.prestations.length === 1) selectPrestation(state.prestations[0]); // nothing to choose: skip ahead
+  } catch (err) { fail(el, err); }
+
+  api(`/api/policies?service_id=${service.id}`).then((docs) => {
     if (!docs.length) return;
     $('#policies').innerHTML = docs.map((d) => `<div class="card"><strong>${esc(d.name)}</strong>
       <div class="muted">${esc(strip(d.description))}</div>
       ${d.file ? `<a href="${esc(asset(d.file))}" target="_blank" rel="noopener">Open document</a>` : ''}</div>`).join('');
     $('#policies-box').hidden = false;
   }).catch(() => {});
+}
+
+$('#prestations').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-prestation]');
+  if (b) selectPrestation(state.prestations.find((p) => String(p.id) === b.dataset.prestation));
 });
 
-$('#sel-prestation').addEventListener('change', (e) => {
-  const p = state.prestations.find((x) => String(x.id) === e.target.value);
-  const dateIn = $('#sel-date');
-  $('#slots').innerHTML = '';
-  if (!p) { dateIn.disabled = true; $('#prestation-info').textContent = ''; return; }
-  const days = (p.availabledays || []).map(Number);
-  const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-  $('#prestation-info').textContent = [
-    p.duration && `${p.duration} min`,
-    p.capacity && `capacity ${p.capacity}`,
-    p.max_week && `max ${p.max_week}/week`,
-    p.cancel_time && `cancel ≥ ${p.cancel_time} min before`,
-    days.length && `open ${days.map((d) => dayNames[d % 7]).join(', ')}`,
-  ].filter(Boolean).join(' · ');
-  dateIn.min = todayISO();
-  if (p.date_limit) dateIn.max = p.date_limit; else dateIn.removeAttribute('max');
-  dateIn.disabled = false;
-  if (!dateIn.value || dateIn.value < dateIn.min) dateIn.value = dateIn.min;
-  loadSlots();
+function selectPrestation(p) {
+  if (!p) return;
+  book.prestation = p;
+  $('#activity-hero').innerHTML = `${cover(p, 'hero-cover')}<div><div class="tiny muted">${esc(book.service.name)}</div>
+    <h3>${esc(p.name)}</h3><div class="chips">${facts(p).map((f) => `<span class="chip">${esc(f)}</span>`).join('')}</div></div>`;
+  const today = todayISO(), di = $('#sel-date');
+  di.min = today;
+  if (p.date_limit) di.max = String(p.date_limit).slice(0, 10); else di.removeAttribute('max');
+  // Smart default: keep the chosen day if still valid, else jump to the first open day.
+  const days = dateRange(p);
+  const keep = book.date && book.date >= today && (!di.max || book.date <= di.max) && isOpen(p, book.date);
+  book.date = keep ? book.date : (days.find((d) => isOpen(p, d)) || today);
+  goStep('time');
+  renderDates(); loadSlots();
+}
+
+function dateRange(p) {
+  const today = todayISO(), max = p?.date_limit ? String(p.date_limit).slice(0, 10) : '';
+  const out = [];
+  for (let i = 0; i < 14; i++) { const d = addDays(today, i); if (max && d > max) break; out.push(d); }
+  return out;
+}
+
+function renderDates() {
+  const p = book.prestation, list = dateRange(p);
+  if (!list.includes(book.date)) list.push(book.date);
+  $('#dates').innerHTML = list.map((iso, i) => {
+    const d = new Date(iso + 'T12:00:00'), open = isOpen(p, iso);
+    const top = i === 0 && iso === todayISO() ? 'Today' : i === 1 && iso === addDays(todayISO(), 1) ? 'Tmrw' : DAY[d.getDay()];
+    return `<button role="option" data-date="${iso}" class="${iso === book.date ? 'active' : ''}" ${open ? '' : 'disabled title="Closed"'}
+      aria-selected="${iso === book.date}"><span class="tiny">${top}</span><strong>${d.getDate()}</strong><span class="tiny">${open ? MONTH[d.getMonth()] : 'closed'}</span></button>`;
+  }).join('');
+  $('#sel-date').value = book.date;
+  $('#dates .active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}
+
+$('#dates').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-date]');
+  if (!b || b.disabled) return;
+  book.date = b.dataset.date; renderDates(); loadSlots();
 });
-$('#sel-date').addEventListener('change', loadSlots);
+$('#sel-date').addEventListener('change', (e) => {
+  if (!e.target.value) return;
+  book.date = e.target.value; renderDates(); loadSlots();
+});
 
 async function loadSlots() {
-  const pid = $('#sel-prestation').value, date = $('#sel-date').value, el = $('#slots');
-  if (!pid || !date) return;
-  const p = state.prestations.find((x) => String(x.id) === pid);
-  const dow = new Date(date + 'T12:00:00').getDay();
-  const days = (p?.availabledays || []).map((d) => Number(d) % 7);
-  if (days.length && !days.includes(dow)) return (el.innerHTML = empty('Closed that day — pick another date.'));
-  loading(el);
+  const p = book.prestation, date = book.date, el = $('#slots');
+  if (!p || !date) return;
+  if (!isOpen(p, date)) {
+    const next = dateRange(p).find((d) => d > date && isOpen(p, d));
+    return (el.innerHTML = `<div class="empty-state">Closed on ${esc(prettyDate(date))}.
+      ${next ? `<button class="primary" data-jump="${next}">Go to ${esc(prettyDate(next))}</button>` : ''}</div>`);
+  }
+  el.innerHTML = '<div class="skeleton slim"></div>'.repeat(6);
   try {
-    const slots = await api(`/api/slots?prestation_id=${pid}&date=${date}`);
-    el.innerHTML = slots.length ? slots.map((s) => `<button data-slot="${esc(s.id)}">${esc(s.time_start)}–${esc(s.time_end)}</button>`).join('')
-      : empty('No slots available.');
+    const slots = await api(`/api/slots?prestation_id=${p.id}&date=${date}`);
+    if (book.date !== date || book.prestation !== p) return; // user moved on while this was loading
+    const now = date === todayISO() ? nowHM() : '';
+    const groups = [['Morning', '🌅', (h) => h < 12], ['Afternoon', '☀️', (h) => h >= 12 && h < 17], ['Evening', '🌙', (h) => h >= 17]];
+    const sorted = [...slots].sort((a, b) => hm(a.time_start).localeCompare(hm(b.time_start)));
+    const free = sorted.filter((s) => !now || hm(s.time_start) > now);
+    if (!free.length) {
+      const next = dateRange(p).find((d) => d > date && isOpen(p, d));
+      return (el.innerHTML = `<div class="empty-state">${slots.length ? 'All slots for this day have passed.' : 'No slots available this day.'}
+        ${next ? `<button class="primary" data-jump="${next}">Try ${esc(prettyDate(next))}</button>` : ''}</div>`);
+    }
+    el.innerHTML = `<p class="tiny muted">${free.length} slot${free.length > 1 ? 's' : ''} on ${esc(prettyDate(date))} · earliest ${esc(hm(free[0].time_start))}</p>` +
+      groups.map(([label, icon, test]) => {
+        const g = sorted.filter((s) => test(Number(hm(s.time_start).slice(0, 2))));
+        if (!g.length) return '';
+        return `<div class="slot-group"><div class="slot-label">${icon} ${label}</div><div class="slot-grid">${g.map((s) => {
+          const past = now && hm(s.time_start) <= now;
+          return `<button data-slot="${esc(s.id)}" data-start="${esc(hm(s.time_start))}" data-end="${esc(hm(s.time_end))}"
+            ${past ? 'disabled title="Already started"' : ''}>${esc(hm(s.time_start))}<span>${esc(hm(s.time_end))}</span></button>`;
+        }).join('')}</div></div>`;
+      }).join('');
   } catch (e) { fail(el, e); }
 }
 
-$('#slots').addEventListener('click', async (e) => {
+$('#slots').addEventListener('click', (e) => {
+  const jump = e.target.closest('[data-jump]');
+  if (jump) { book.date = jump.dataset.jump; renderDates(); loadSlots(); return; }
   const btn = e.target.closest('[data-slot]');
-  if (!btn) return;
-  const date = $('#sel-date').value;
-  if (!confirm(`Book ${btn.textContent} on ${date}?`)) return;
+  if (!btn || btn.disabled) return;
+  book.slot = btn;
+  const p = book.prestation;
+  $('#confirm-body').innerHTML = `${cover(p, 'sheet-cover')}
+    <div class="tiny muted">${esc(book.service.name)}</div><h3>${esc(p.name)}</h3>
+    <div class="summary">
+      <div><span class="tiny muted">Day</span><strong>${esc(prettyDate(book.date))}</strong></div>
+      <div><span class="tiny muted">Time</span><strong>${esc(btn.dataset.start)} – ${esc(btn.dataset.end)}</strong></div>
+    </div>
+    ${p.cancel_time ? `<p class="tiny muted">You can cancel up to ${esc(p.cancel_time)} min before the start.</p>` : ''}`;
+  $('#confirm-dialog').returnValue = '';
+  $('#confirm-dialog').showModal();
+});
+
+$('#confirm-dialog').addEventListener('close', async () => {
+  const dlg = $('#confirm-dialog'), btn = book.slot;
+  if (dlg.returnValue !== 'ok' || !btn) return;
   btn.disabled = true;
   try {
-    const r = await api('/api/book', { method: 'POST', body: { prestation_id: $('#sel-prestation').value, timeslote_id: btn.dataset.slot, date } });
+    const r = await api('/api/book', { method: 'POST', body: { prestation_id: book.prestation.id, timeslote_id: btn.dataset.slot, date: book.date } });
     // The API returns 200 even on failure: check `success`.
-    if (r.success) { toast(r.message || 'Booked!'); state.loaded.delete('home'); }
-    else { toast(r.message || 'Booking failed.', true); btn.disabled = false; }
+    if (!r.success) { toast(r.message || 'Booking failed.', true); btn.disabled = false; return; }
+    btn.classList.add('booked'); btn.innerHTML = `✓ ${esc(btn.dataset.start)}<span>Booked</span>`;
+    toast(r.message || `Booked ${prettyDate(book.date)} at ${btn.dataset.start}`);
+    rememberRecent();
+    state.loaded.delete('home');
   } catch (err) { toast(err.message, true); btn.disabled = false; }
+});
+
+// "Book again": the last 4 activities booked on this browser (localStorage, per viewer only).
+function readRecent() { try { return JSON.parse(localStorage.getItem(RECENT_KEY)) || []; } catch { return []; } }
+function rememberRecent() {
+  const s = book.service, p = book.prestation;
+  const entry = { sid: s.id, pid: p.id, name: p.name, service: s.name, image: picOf(p) || picOf(s) };
+  const list = [entry, ...readRecent().filter((x) => String(x.pid) !== String(p.id))].slice(0, 4);
+  try { localStorage.setItem(RECENT_KEY, JSON.stringify(list)); } catch {}
+}
+function renderRecent() {
+  const list = readRecent().filter((r) => book.services.some((s) => String(s.id) === String(r.sid)));
+  $('#recent-box').hidden = !list.length;
+  $('#recent').innerHTML = list.map((r) => `<button class="recent-item" data-recent="${esc(r.pid)}" data-sid="${esc(r.sid)}">
+    ${cover({ name: r.name, image: r.image }, 'mini-cover')}<span><strong>${esc(r.name)}</strong><span class="tiny muted">${esc(r.service)}</span></span></button>`).join('');
+}
+$('#recent').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-recent]');
+  if (b) selectService(book.services.find((s) => String(s.id) === b.dataset.sid), b.dataset.recent);
 });
 
 document.addEventListener('click', async (e) => {

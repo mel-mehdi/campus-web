@@ -46,15 +46,40 @@
       </section>
 
       <section data-panel="book" hidden>
-        <h2>Book a slot</h2>
-        <ol class="steps">
-          <li><label>Service <select id="sel-service"><option value="">Loading…</option></select></label></li>
-          <li><label>Activity <select id="sel-prestation" disabled><option value="">Choose a service first</option></select></label></li>
-          <li><label>Date <input id="sel-date" type="date" disabled></label></li>
-        </ol>
-        <div id="prestation-info" class="muted"></div>
-        <div id="slots" class="slots"></div>
-        <details id="policies-box" hidden><summary>Service rules & documents</summary><div id="policies" class="list"></div></details>
+        <div class="book-head">
+          <h2>Book a slot</h2>
+          <ol class="stepper" id="stepper">
+            <li data-step="service"><button data-go="service">Service</button></li>
+            <li data-step="activity"><button data-go="activity">Activity</button></li>
+            <li data-step="time"><button data-go="time">Date &amp; time</button></li>
+          </ol>
+        </div>
+
+        <div data-step-panel="service">
+          <div id="recent-box" hidden>
+            <h3>Book again</h3>
+            <div id="recent" class="recent"></div>
+          </div>
+          <h3>Choose a service</h3>
+          <div id="services" class="tiles"></div>
+        </div>
+
+        <div data-step-panel="activity" hidden>
+          <div id="service-hero" class="hero"></div>
+          <h3>Choose an activity</h3>
+          <div id="prestations" class="tiles"></div>
+          <details id="policies-box" hidden><summary>Service rules &amp; documents</summary><div id="policies" class="list"></div></details>
+        </div>
+
+        <div data-step-panel="time" hidden>
+          <div id="activity-hero" class="hero"></div>
+          <div class="row date-head">
+            <h3>Pick a day</h3>
+            <label class="other-date">Other date <input id="sel-date" type="date"></label>
+          </div>
+          <div id="dates" class="dates" role="listbox" aria-label="Day"></div>
+          <div id="slots" class="slots"></div>
+        </div>
       </section>
 
       <section data-panel="bookings" hidden>
@@ -107,6 +132,16 @@
       </section>
     </main>
   </div>
+
+  <dialog id="confirm-dialog" class="sheet">
+    <form method="dialog">
+      <div id="confirm-body"></div>
+      <div class="sheet-actions">
+        <button value="cancel" class="ghost">Back</button>
+        <button value="ok" id="confirm-ok" class="primary">Confirm booking</button>
+      </div>
+    </form>
+  </dialog>
 
   <div id="toast" class="toast" hidden></div>
   <script src="/app.js"></script>
