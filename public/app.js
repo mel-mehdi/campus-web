@@ -116,6 +116,26 @@ const loaders = {
 
 // ---------- bookings ----------
 const STATUS = { 0: 'Booked', 3: 'Cancelled' };
+const qrCache = new Map();
+
+async function loadBookingQrs(el) {
+  for (const box of $$('[data-qr]', el)) {
+    const code = box.dataset.qr;
+    if (!code) continue;
+    try {
+      let dataUrl = qrCache.get(code);
+      if (!dataUrl) {
+        const r = await api('/api/qr', { method: 'POST', body: { code } });
+        dataUrl = `data:image/png;base64,${r.png}`;
+        qrCache.set(code, dataUrl);
+      }
+      box.innerHTML = `<img src="${dataUrl}" alt="Reservation QR code" width="220" height="220">`;
+    } catch (e) {
+      box.innerHTML = `<span class="error tiny">${esc(e.message)}</span>`;
+    }
+  }
+}
+
 async function renderBookings(el, period, allowCancel) {
   loading(el);
   try {
@@ -126,10 +146,13 @@ async function renderBookings(el, period, allowCancel) {
       const t2 = String(b.date_end || '').split(' ')[1] || '';
       const name = state.prestations.find((p) => p.id === b.hall_id)?.name;
       const canCancel = allowCancel && b.Cancancel == 1 && b.status == 0 && period !== 'past';
-      return `<div class="card row"><div><strong>${esc(d)} · ${esc(t1)}–${esc(t2)}</strong>
+      const showQr = b.status == 0 && typeof b.code_qr === 'string' && b.code_qr.trim();
+      return `<div class="card booking-card"><div class="row"><div><strong>${esc(d)} · ${esc(t1)}–${esc(t2)}</strong>
         <div class="tiny muted">${name ? esc(name) + ' · ' : ''}${esc(STATUS[b.status] ?? 'Status ' + b.status)}${b.checkout == 1 ? ' · Checked out' : ''}</div></div>
-        ${canCancel ? `<button class="danger" data-cancel="${esc(b._id)}">Cancel</button>` : ''}</div>`;
+        ${canCancel ? `<button class="danger" data-cancel="${esc(b._id)}">Cancel</button>` : ''}</div>
+        ${showQr ? `<div class="booking-qr"><div class="tiny muted">Reservation QR</div><div data-qr="${esc(b.code_qr)}"><span class="muted tiny">Generating…</span></div></div>` : ''}</div>`;
     }).join('');
+    loadBookingQrs(el);
   } catch (e) { fail(el, e); }
 }
 

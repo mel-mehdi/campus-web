@@ -6,6 +6,7 @@
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
+const QRCode = require('qrcode');
 
 const PORT = Number(process.env.PORT) || 3000;
 const UPSTREAM = (process.env.UPSTREAM || 'https://campus-api.um6p.ma').replace(/\/+$/, '');
@@ -77,7 +78,7 @@ function scrub(value) {
   return value;
 }
 const pick = (obj, keys) => Object.fromEntries(keys.filter((k) => obj?.[k] !== undefined).map((k) => [k, obj[k]]));
-const BOOKING_FIELDS = ['_id', 'hall_id', 'date_start', 'date_end', 'number', 'status', 'Cancancel', 'service_id', 'checkout'];
+const BOOKING_FIELDS = ['_id', 'hall_id', 'date_start', 'date_end', 'number', 'status', 'Cancancel', 'service_id', 'checkout', 'code_qr'];
 
 // ---------- validation ----------
 const isId = (v) => /^\d{1,10}$/.test(String(v ?? ''));
@@ -181,6 +182,12 @@ const routes = {
     need(isObjectId(body.appointment_id), 'Invalid booking.');
     const r = await upstream('/api/appointment/changestatus', { token, form: { status: 3, appointment_id: body.appointment_id } });
     return pick(r, ['success', 'message']);
+  }),
+
+  'POST /api/qr': auth(async ({ body }) => {
+    need(typeof body.code === 'string' && body.code.length > 0 && body.code.length <= 4096, 'Invalid QR code.');
+    const png = await QRCode.toBuffer(body.code, { type: 'png', width: 220, margin: 2, errorCorrectionLevel: 'M' });
+    return { png: png.toString('base64') };
   }),
 
   'GET /api/history': auth(async ({ token, query }) => {

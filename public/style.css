@@ -129,6 +129,10 @@ label input, label select { color: var(--text); font-weight: 400; }
 .row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
 .list .card { transition: border-color .15s, box-shadow .15s; }
 .list .card:hover { border-color: var(--line-strong); }
+.booking-card { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: .8rem 1.25rem; }
+.booking-qr { grid-column: 2; grid-row: 1 / span 2; display: grid; justify-items: center; gap: .35rem; }
+.booking-qr > div:last-child { width: 220px; min-height: 220px; display: grid; place-items: center; }
+.booking-qr img { display: block; max-width: 220px; width: 100%; height: auto; border-radius: 8px; background: #fff; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: .9rem; }
 .grid .card { padding: 0; overflow: hidden; transition: transform .18s, box-shadow .18s, border-color .18s; }
 .grid .card:hover { transform: translateY(-3px); box-shadow: var(--shadow-lg); border-color: var(--line-strong); }
@@ -231,6 +235,8 @@ label input, label select { color: var(--text); font-weight: 400; }
 @keyframes sheet-in { from { opacity: 0; transform: translateY(14px); } }
 @media (max-width: 640px) {
   .sheet { margin: auto 0 0; width: 100%; max-width: 100%; border-radius: 20px 20px 0 0; }
+  .booking-card { grid-template-columns: 1fr; }
+  .booking-qr { grid-column: 1; grid-row: auto; }
   .stepper button { padding-right: .55rem; font-size: 12.5px; }
   .tiles { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
 }

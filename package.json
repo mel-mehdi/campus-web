@@ -5,5 +5,8 @@
   "description": "Unofficial web client for the UM6P Campus API",
   "main": "server.js",
   "engines": { "node": ">=18" },
+  "dependencies": {
+    "qrcode": "^1.5.4"
+  },
   "scripts": { "start": "node server.js" }
 }
