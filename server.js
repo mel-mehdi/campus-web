@@ -136,7 +136,7 @@ const routes = {
   'GET /api/me': auth(async ({ token }) => {
     const r = await upstream('/api/get_user', { token });
     if (!r.user) throw new HttpError(401, 'Not signed in.');
-    return { user: scrub(r.user), topics: Array.isArray(r.topics) ? r.topics : [] };
+    return { user: scrub(r.user) };
   }),
 
   'GET /api/points': auth(async ({ token }) =>
@@ -210,15 +210,6 @@ const routes = {
     if (body.campus_id !== undefined) {
       need(['1', '2', '3'].includes(String(body.campus_id)), 'Invalid campus.');
       changes.campus_id = String(body.campus_id);
-    }
-    if (body.phone !== undefined) {
-      const phone = String(body.phone).trim();
-      need(/^[+0-9][0-9 ()-]{3,19}$/.test(phone), 'Invalid phone number.');
-      changes.phone = phone;
-    }
-    if (body.gender !== undefined) {
-      need(['m', 'f'].includes(String(body.gender)), 'Invalid gender.');
-      changes.gender = String(body.gender);
     }
     need(Object.keys(changes).length > 0, 'Nothing to update.');
     return pick(await upstream('/api/profile/update', { token, json: changes }), ['success', 'message', 'log']);
