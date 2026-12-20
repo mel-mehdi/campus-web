@@ -478,6 +478,39 @@ $('#svc-prestations').addEventListener('click', (e) => {
   selectService(svc.current, b.dataset.bookP); // jumps straight to the date & time step
 });
 
+// ---------- admin ----------
+// Lays out everything /api/me returns about the signed-in account. Own data only;
+// the proxy still strips device tokens and other users, so nothing third-party appears here.
+const CAMPUS_FIELDS = new Set(['campus_id']);
+const prettyKey = (k) => k.replace(/_/g, ' ').replace(/\bid\b/i, 'ID').replace(/^./, (c) => c.toUpperCase());
+function adminValue(k, v) {
+  if (v && typeof v === 'object') return JSON.stringify(v);
+  if (CAMPUS_FIELDS.has(k)) return `${v} · ${CAMPUSES[v] || 'Unknown'}`;
+  return String(v);
+}
+
+loaders.admin = async function () {
+  const role = $('#admin-role'), dl = $('#admin-profile'), tp = $('#admin-topics');
+  role.innerHTML = ''; dl.innerHTML = empty('Loading…'); tp.innerHTML = '';
+  try {
+    const { user, topics } = await api('/api/me');
+    state.user = user;
+    role.innerHTML = [
+      ['Type', user.type ?? '—'],
+      ['Role ID', user.role_id ?? '—'],
+      ['Campus', CAMPUSES[user.campus_id] || '—'],
+      ['Balance', user.solde ?? '—'],
+    ].map(([k, v]) => `<div class="card stat"><div class="v">${esc(v)}</div><div class="k">${esc(k)}</div></div>`).join('');
+    const entries = Object.entries(user).filter(([, v]) => v !== null && v !== undefined && v !== '');
+    dl.innerHTML = entries.length
+      ? entries.map(([k, v]) => `<dt>${esc(prettyKey(k))}</dt><dd>${esc(adminValue(k, v))}</dd>`).join('')
+      : empty('No fields returned.');
+    tp.innerHTML = topics && topics.length
+      ? topics.map((t) => `<span class="chip">${esc(t)}</span>`).join('')
+      : empty('No topics.');
+  } catch (e) { fail(dl, e); }
+};
+
 // ---------- API explorer ----------
 // One button per endpoint of UM6P-Campus-API.md, each mapped to this app's proxy route.
 const P = {

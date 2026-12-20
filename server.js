@@ -136,7 +136,7 @@ const routes = {
   'GET /api/me': auth(async ({ token }) => {
     const r = await upstream('/api/get_user', { token });
     if (!r.user) throw new HttpError(401, 'Not signed in.');
-    return { user: scrub(r.user) };
+    return { user: scrub(r.user), topics: Array.isArray(r.topics) ? r.topics : [] };
   }),
 
   'GET /api/points': auth(async ({ token }) =>

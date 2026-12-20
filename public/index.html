@@ -34,6 +34,7 @@
         <button data-tab="news">News & events</button>
         <button data-tab="campus">Campus</button>
         <button data-tab="profile">Profile</button>
+        <button data-tab="admin">Admin</button>
         <button data-tab="api">API</button>
       </nav>
       <button id="logout" class="ghost">Sign out</button>
@@ -148,6 +149,20 @@
           <button type="submit" class="primary">Save</button>
           <p id="profile-msg" class="muted" role="status"></p>
         </form>
+      </section>
+
+      <section data-panel="admin" hidden>
+        <h2>Admin</h2>
+        <p class="muted">Everything your own account returns from <code>get_user</code>. This shows only your own data — no staff or other users.</p>
+        <div id="admin-role" class="stats"></div>
+        <div class="card">
+          <h3>Full profile</h3>
+          <dl id="admin-profile" class="kv"></dl>
+        </div>
+        <div class="card">
+          <h3>Topics</h3>
+          <div id="admin-topics" class="chips"></div>
+        </div>
       </section>
 
       <section data-panel="api" hidden>
