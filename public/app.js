@@ -156,14 +156,21 @@ async function renderBookings(el, period, allowCancel) {
   } catch (e) { fail(el, e); }
 }
 
+const HISTORY_OMIT = new Set(['user_id', 'code_qr']);
+
 async function renderHistory() {
   const el = $('#history');
   loading(el);
   try {
     const list = await api(`/api/history?type=${$('#history-type .active').dataset.type}`);
-    // Item shape is undocumented: show the most likely human-readable fields.
-    el.innerHTML = list.length ? list.map((h) => `<div class="card row"><span>${esc(h.title || h.name || h.description || h.type || 'Entry')}</span>
-      <span class="muted tiny">${esc(h.date || h.created_at || h.date_start || '')}</span></div>`).join('') : empty('No history yet.');
+    // Item shape is undocumented: headline the likely human-readable fields, keep the rest one click away.
+    el.innerHTML = list.length ? list.map((h, i) => {
+      const fields = Object.entries(h).filter(([k, v]) => !HISTORY_OMIT.has(k) && v !== null && v !== undefined && v !== '');
+      return `<div class="card"><div class="row"><span>${esc(h.title || h.name || h.description || h.type || h.action || `Entry ${i + 1}`)}</span>
+        <span class="muted tiny">${esc(h.date || h.created_at || h.date_start || '')}</span></div>
+        ${fields.length ? `<details><summary class="tiny">Details</summary><dl class="kv">${fields.map(([k, v]) =>
+          `<dt>${esc(k)}</dt><dd>${esc(typeof v === 'object' ? JSON.stringify(v) : v)}</dd>`).join('')}</dl></details>` : ''}</div>`;
+    }).join('') : empty('No history yet.');
   } catch (e) { fail(el, e); }
 }
 
@@ -402,6 +409,73 @@ document.addEventListener('click', async (e) => {
     toast('Booking cancelled.');
     loaders.bookings();
   } catch (err) { toast(err.message, true); btn.disabled = false; }
+});
+
+// ---------- services ----------
+// Browse every service: what it is, what can be booked there (with its rules) and its documents.
+const svc = { list: [], current: null, prestations: [] };
+const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0];
+
+function showServiceList() {
+  $('#svc-detail-view').hidden = true; $('#svc-list-view').hidden = false;
+}
+
+loaders.services = async function () {
+  const el = $('#svc-list');
+  showServiceList();
+  el.innerHTML = '<div class="skeleton"></div>'.repeat(4);
+  try {
+    svc.list = await api('/api/services');
+    $('#svc-count').textContent = `${svc.list.length} service${svc.list.length === 1 ? '' : 's'}`;
+    el.innerHTML = svc.list.length ? svc.list.map((s) => `<button class="tile" data-svc="${esc(s.id)}">
+      ${cover(s)}<span class="tile-body"><strong>${esc(s.name)}</strong>
+      ${s.description ? `<span class="tiny muted clamp2">${esc(strip(s.description))}</span>` : ''}</span></button>`).join('')
+      : empty('No services found.');
+  } catch (e) { fail(el, e); }
+};
+
+async function openService(service) {
+  if (!service) return;
+  svc.current = service; svc.prestations = [];
+  $('#svc-list-view').hidden = true; $('#svc-detail-view').hidden = false;
+  $('#svc-hero').innerHTML = `${cover(service, 'hero-cover')}<div><div class="tiny muted">Service</div><h3>${esc(service.name)}</h3></div>`;
+  $('#svc-about').innerHTML = service.description ? `<div class="card"><p class="muted" style="white-space:pre-line;margin:0">${esc(strip(service.description))}</p></div>` : '';
+  const pe = $('#svc-prestations'), de = $('#svc-docs');
+  loading(pe); loading(de);
+
+  api(`/api/prestations?service_id=${service.id}`).then((list) => {
+    if (svc.current !== service) return;
+    svc.prestations = list;
+    pe.innerHTML = list.length ? list.map((p) => {
+      const days = openDays(p);
+      const rules = [...facts(p), p.max_book && `${p.max_book}/day max`, p.date_limit && `open until ${String(p.date_limit).slice(0, 10)}`].filter(Boolean);
+      return `<div class="card"><div class="row"><div style="display:grid;gap:.4rem"><strong>${esc(p.name)}</strong>
+        <span class="chips">${rules.map((f) => `<span class="chip">${esc(f)}</span>`).join('')}</span>
+        ${days.length ? `<span class="weekdays">${DAY_ORDER.map((d) => `<i class="${days.includes(d) ? 'on' : ''}">${DAY[d][0]}</i>`).join('')}</span>`
+          : '<span class="tiny muted">Open every day</span>'}</div>
+        <button class="primary" data-book-p="${esc(p.id)}">Book</button></div></div>`;
+    }).join('') : empty('Nothing to book here.');
+  }).catch((e) => fail(pe, e));
+
+  api(`/api/policies?service_id=${service.id}`).then((docs) => {
+    if (svc.current !== service) return;
+    de.innerHTML = docs.length ? docs.map((d) => `<div class="card row"><div><strong>${esc(d.name)}</strong>
+      ${d.description ? `<div class="tiny muted">${esc(strip(d.description))}</div>` : ''}</div>
+      ${d.file ? `<a href="${esc(asset(d.file))}" target="_blank" rel="noopener">Open document</a>` : '<span class="badge">No file</span>'}</div>`).join('')
+      : empty('No rules or documents for this service.');
+  }).catch((e) => fail(de, e));
+}
+
+$('#svc-list').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-svc]');
+  if (b) openService(svc.list.find((s) => String(s.id) === b.dataset.svc));
+});
+$('#svc-back').addEventListener('click', showServiceList);
+$('#svc-prestations').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-book-p]');
+  if (!b || !svc.current) return;
+  switchTab('book');
+  selectService(svc.current, b.dataset.bookP); // jumps straight to the date & time step
 });
 
 // ---------- misc handlers ----------
