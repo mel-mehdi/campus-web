@@ -211,6 +211,15 @@ const routes = {
       need(['1', '2', '3'].includes(String(body.campus_id)), 'Invalid campus.');
       changes.campus_id = String(body.campus_id);
     }
+    if (body.phone !== undefined) {
+      const phone = String(body.phone).trim();
+      need(/^[+0-9][0-9 ()-]{3,19}$/.test(phone), 'Invalid phone number.');
+      changes.phone = phone;
+    }
+    if (body.gender !== undefined) {
+      need(['m', 'f'].includes(String(body.gender)), 'Invalid gender.');
+      changes.gender = String(body.gender);
+    }
     need(Object.keys(changes).length > 0, 'Nothing to update.');
     return pick(await upstream('/api/profile/update', { token, json: changes }), ['success', 'message', 'log']);
   }),

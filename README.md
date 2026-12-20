@@ -18,7 +18,7 @@ No dependencies; Node 18+.
 - My bookings: today / upcoming / past, cancel; check-in and stand history
 - News & events, campuses, schools, holidays
 - Profile: edit name and campus
-- Admin: full view of your own account (everything `get_user` returns, including role and topics) — own data only
+- Admin: full view of your own account, plus edit your own profile (name, campus, phone, gender) — role/balance/identity stay read-only, as the API rejects them
 - API: one button per endpoint of `UM6P-Campus-API.md`, showing the proxied JSON (`service/users` is listed but disabled)
 
 ## Design notes

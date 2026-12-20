@@ -155,6 +155,28 @@
         <h2>Admin</h2>
         <p class="muted">Everything your own account returns from <code>get_user</code>. This shows only your own data — no staff or other users.</p>
         <div id="admin-role" class="stats"></div>
+        <form id="admin-form" class="card narrow">
+          <h3>Edit profile</h3>
+          <label>Name <input name="name" maxlength="120"></label>
+          <label>Campus
+            <select name="campus_id">
+              <option value="1">Rabat</option>
+              <option value="2">Ben Guerir</option>
+              <option value="3">Casablanca</option>
+            </select>
+          </label>
+          <label>Phone <input name="phone" type="tel" maxlength="20" placeholder="+212…"></label>
+          <label>Gender
+            <select name="gender">
+              <option value="">—</option>
+              <option value="m">Male</option>
+              <option value="f">Female</option>
+            </select>
+          </label>
+          <button type="submit" class="primary">Save changes</button>
+          <p id="admin-msg" class="muted" role="status"></p>
+          <p class="tiny muted">Role, balance and identity fields can't be changed — the Campus API rejects them. Phone and gender are unconfirmed, so the profile is re-read after saving.</p>
+        </form>
         <div class="card">
           <h3>Full profile</h3>
           <dl id="admin-profile" class="kv"></dl>

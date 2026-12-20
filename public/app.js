@@ -495,6 +495,11 @@ loaders.admin = async function () {
   try {
     const { user, topics } = await api('/api/me');
     state.user = user;
+    const f = $('#admin-form');
+    f.name.value = user.name || '';
+    f.campus_id.value = String(user.campus_id || '');
+    f.phone.value = user.phone || '';
+    f.gender.value = ['m', 'f'].includes(user.gender) ? user.gender : '';
     role.innerHTML = [
       ['Type', user.type ?? '—'],
       ['Role ID', user.role_id ?? '—'],
@@ -510,6 +515,27 @@ loaders.admin = async function () {
       : empty('No topics.');
   } catch (e) { fail(dl, e); }
 };
+
+$('#admin-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const f = e.target, msg = $('#admin-msg');
+  // Send only changed fields, so we never push an empty phone/gender the user didn't touch.
+  const body = {};
+  if (f.name.value.trim() !== (state.user?.name || '')) body.name = f.name.value.trim();
+  if (f.campus_id.value !== String(state.user?.campus_id || '')) body.campus_id = f.campus_id.value;
+  if (f.phone.value.trim() !== (state.user?.phone || '')) body.phone = f.phone.value.trim();
+  const curGender = ['m', 'f'].includes(state.user?.gender) ? state.user.gender : '';
+  if (f.gender.value !== curGender && f.gender.value !== '') body.gender = f.gender.value;
+  if (!Object.keys(body).length) { msg.textContent = 'No changes to save.'; return; }
+  msg.textContent = 'Saving…';
+  try {
+    const r = await api('/api/profile', { method: 'POST', body });
+    // The update log narrates per-field changes; show it rather than the coarse success flag.
+    msg.textContent = (r.log && r.log.length ? r.log.join(', ') : r.message) || 'Saved.';
+    state.loaded.delete('profile'); state.loaded.delete('home');
+    loaders.admin(); // re-read to show what actually took (phone/gender are unconfirmed)
+  } catch (ex) { msg.textContent = ex.message; }
+});
 
 // ---------- API explorer ----------
 // One button per endpoint of UM6P-Campus-API.md, each mapped to this app's proxy route.
