@@ -18,6 +18,7 @@ No dependencies; Node 18+.
 - My bookings: today / upcoming / past, cancel; check-in and stand history
 - News & events, campuses, schools, holidays
 - Profile: edit name and campus
+- API: one button per endpoint of `UM6P-Campus-API.md`, showing the proxied JSON (`service/users` is listed but disabled)
 
 ## Design notes
 

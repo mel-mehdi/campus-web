@@ -34,6 +34,7 @@
         <button data-tab="news">News & events</button>
         <button data-tab="campus">Campus</button>
         <button data-tab="profile">Profile</button>
+        <button data-tab="api">API</button>
       </nav>
       <button id="logout" class="ghost">Sign out</button>
     </header>
@@ -147,6 +148,12 @@
           <button type="submit" class="primary">Save</button>
           <p id="profile-msg" class="muted" role="status"></p>
         </form>
+      </section>
+
+      <section data-panel="api" hidden>
+        <h2>API endpoints</h2>
+        <p class="muted">One button per endpoint in <code>UM6P-Campus-API.md</code>. Results go through this app's proxy, which strips other people's data.</p>
+        <div id="api-list" class="list"></div>
       </section>
     </main>
   </div>

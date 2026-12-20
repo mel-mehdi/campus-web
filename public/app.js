@@ -478,6 +478,79 @@ $('#svc-prestations').addEventListener('click', (e) => {
   selectService(svc.current, b.dataset.bookP); // jumps straight to the date & time step
 });
 
+// ---------- API explorer ----------
+// One button per endpoint of UM6P-Campus-API.md, each mapped to this app's proxy route.
+const P = {
+  service: { name: 'service_id', label: 'service_id', placeholder: '1370' },
+  prestation: { name: 'prestation_id', label: 'prestation_id', placeholder: '8' },
+  date: { name: 'date', label: 'date', type: 'date' },
+};
+const ENDPOINTS = [
+  { n: 1, method: 'POST', path: '/api/login', purpose: 'Log in, get token', action: 'login' },
+  { n: 2, method: 'POST', path: '/api/mypoints', purpose: 'Points and rank', route: '/api/points' },
+  { n: 3, method: 'GET', path: '/api/article/list', purpose: 'News articles', route: '/api/articles' },
+  { n: 4, method: 'POST', path: '/api/event/list', purpose: 'Campus events', route: '/api/events' },
+  { n: 5, method: 'GET', path: '/api/school/list', purpose: 'Schools', route: '/api/schools' },
+  { n: 6, method: 'POST', path: '/api/service/list', purpose: 'Campus services', route: '/api/services' },
+  { n: 7, method: 'POST', path: '/api/prestation/list', purpose: 'Offerings of a service', route: '/api/prestations', params: [P.service] },
+  { n: 8, method: 'POST', path: '/api/service/process', purpose: 'Service policies / PDFs', route: '/api/policies', params: [P.service] },
+  { n: 9, method: 'POST', path: '/api/service/users', purpose: 'Service staff',
+    blocked: 'Not available: this endpoint exposes staff phone numbers and device tokens (Security finding 1).' },
+  { n: 10, method: 'POST', path: '/api/holiday/list', purpose: 'Holidays', route: '/api/holidays' },
+  { n: 11, method: 'POST', path: '/api/prestation/timeslotes/{prestation_id}', purpose: 'Available slots', route: '/api/slots', params: [P.prestation, P.date] },
+  { n: 12, method: 'POST', path: '/api/appointment', purpose: 'Make a booking', route: '/api/book', post: true,
+    confirm: 'Create this booking?', params: [P.prestation, { name: 'timeslote_id', label: 'timeslote_id', placeholder: '187422' }, P.date] },
+  { n: 13, method: 'POST', path: '/api/appointment/list', purpose: 'List reservations', route: '/api/bookings',
+    params: [{ name: 'period', label: 'period_filter', options: ['today', 'upcoming', 'past'] }] },
+  { n: 14, method: 'POST', path: '/api/appointment/changestatus', purpose: 'Cancel a booking', route: '/api/cancel', post: true,
+    confirm: 'Cancel this booking?', params: [{ name: 'appointment_id', label: 'appointment_id (_id)', placeholder: '24-character id' }] },
+  { n: 15, method: 'POST', path: '/api/history/list', purpose: 'Activity history', route: '/api/history',
+    params: [{ name: 'type', label: 'type', options: ['checkin', 'stand'] }] },
+  { n: 16, method: 'POST', path: '/api/get_user', purpose: 'Current user profile', route: '/api/me' },
+  { n: 17, method: 'POST', path: '/api/profile/update', purpose: 'Update profile fields', route: '/api/profile', post: true,
+    confirm: 'Update your profile?', params: [{ name: 'name', label: 'name (optional)' },
+      { name: 'campus_id', label: 'campus_id (optional)', options: ['', '1', '2', '3'] }] },
+  { n: 18, method: 'GET', path: '/api/campus/list', purpose: 'Campuses', route: '/api/campuses' },
+  { n: 19, method: 'GET', path: '/api/settings', purpose: 'App config (no auth)', route: '/api/settings' },
+];
+
+function paramField(p) {
+  const input = p.options
+    ? `<select name="${p.name}">${p.options.map((o) => `<option value="${esc(o)}">${esc(o || '—')}</option>`).join('')}</select>`
+    : `<input name="${p.name}" type="${p.type || 'text'}" placeholder="${esc(p.placeholder || '')}"${p.type === 'date' ? ` value="${todayISO()}"` : ''}>`;
+  return `<label>${esc(p.label)}${input}</label>`;
+}
+
+loaders.api = function () {
+  $('#api-list').innerHTML = ENDPOINTS.map((ep) => `<form class="card api-card" data-ep="${ep.n}">
+    <div class="api-head"><strong>${ep.n}.</strong><span class="method">${ep.method}</span><code>${esc(ep.path)}</code>
+      <span class="muted tiny">${esc(ep.purpose)}</span></div>
+    ${ep.params ? `<div class="api-params">${ep.params.map(paramField).join('')}</div>` : ''}
+    ${ep.blocked ? `<p class="tiny muted">${esc(ep.blocked)}</p>` : ''}
+    <div><button type="submit" class="${ep.post ? 'danger' : 'primary'}" ${ep.blocked ? 'disabled' : ''}>
+      ${ep.action === 'login' ? 'Sign in again' : ep.post ? 'Send' : 'Run'}</button></div>
+    <pre class="api-out" hidden></pre></form>`).join('');
+};
+
+$('#api-list').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const f = e.target, ep = ENDPOINTS.find((x) => String(x.n) === f.dataset.ep);
+  if (!ep || ep.blocked) return;
+  if (ep.action === 'login') { await api('/api/logout', { method: 'POST' }).catch(() => {}); showLogin(); return; }
+  const values = Object.fromEntries((ep.params || []).map((p) => [p.name, f.elements[p.name].value.trim()]).filter(([, v]) => v !== ''));
+  if (ep.confirm && !confirm(ep.confirm)) return;
+  const out = $('.api-out', f), btn = $('button', f);
+  out.hidden = false; out.textContent = 'Loading…'; btn.disabled = true;
+  try {
+    const data = ep.post
+      ? await api(ep.route, { method: 'POST', body: values })
+      : await api(ep.route + (Object.keys(values).length ? '?' + new URLSearchParams(values) : ''));
+    out.textContent = JSON.stringify(data, null, 2);
+    if (ep.post) state.loaded.clear(); // other tabs may now be stale
+  } catch (err) { out.textContent = `Error: ${err.message}`; }
+  finally { btn.disabled = false; }
+});
+
 // ---------- misc handlers ----------
 $('#tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) switchTab(b.dataset.tab); });
 
