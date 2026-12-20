@@ -29,6 +29,7 @@
       <nav id="tabs">
         <button data-tab="home" class="active">Home</button>
         <button data-tab="book">Book</button>
+        <button data-tab="services">Services</button>
         <button data-tab="bookings">My bookings</button>
         <button data-tab="news">News & events</button>
         <button data-tab="campus">Campus</button>
@@ -79,6 +80,23 @@
           </div>
           <div id="dates" class="dates" role="listbox" aria-label="Day"></div>
           <div id="slots" class="slots"></div>
+        </div>
+      </section>
+
+      <section data-panel="services" hidden>
+        <div id="svc-list-view">
+          <h2>Services</h2>
+          <p class="muted" id="svc-count"></p>
+          <div id="svc-list" class="tiles"></div>
+        </div>
+        <div id="svc-detail-view" hidden>
+          <button id="svc-back" class="ghost">← All services</button>
+          <div id="svc-hero" class="hero"></div>
+          <div id="svc-about"></div>
+          <h3>Things you can book</h3>
+          <div id="svc-prestations" class="list"></div>
+          <h3>Rules &amp; documents</h3>
+          <div id="svc-docs" class="list"></div>
         </div>
       </section>
 
